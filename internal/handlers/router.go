@@ -44,6 +44,7 @@ func NewRouter(cfg *config.Config, orders *service.OrderService) *gin.Engine {
 	api.GET("/orders", h.List)
 	api.POST("/orders/:id/confirm", h.Confirm)
 	api.POST("/orders/:id/reject", h.Reject)
+	api.POST("/orders/:id/status", h.Progress)
 
 	admin := api.Group("", middleware.AdminOnly)
 	admin.GET("/revenue", h.Revenue)

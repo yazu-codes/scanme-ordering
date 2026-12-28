@@ -275,8 +275,10 @@ func (s *OrderService) List(ctx context.Context, user User, menuID int64, f repo
 		// Never nil: that would mean every menu.
 		f.MenuIDs = append([]int64{}, user.MenuIDs...)
 	}
-	if f.Status != "" && !f.Status.Valid() {
-		return nil, invalid("status", "unknown status")
+	for _, status := range f.Statuses {
+		if !status.Valid() {
+			return nil, invalid("status", "unknown status")
+		}
 	}
 	if f.Limit < 1 || f.Limit > maxPageSize {
 		f.Limit = 50
@@ -295,19 +297,30 @@ func (s *OrderService) List(ctx context.Context, user User, menuID int64, f repo
 
 // Decide confirms or rejects a pending order. The note is shown to the guest.
 func (s *OrderService) Decide(ctx context.Context, user User, id int64, decision model.Status, note string) (*model.Order, error) {
-	return s.move(ctx, user, id, model.StatusPending, note, map[string]any{
+	return s.move(ctx, user, id, []model.Status{model.StatusPending}, note, map[string]any{
 		"status": decision, "decided_at": time.Now(), "decided_by": user.ID,
 	})
 }
 
-// Cancel takes back a confirmed order, which also takes it out of the revenue.
+// Progress sets how far an accepted order is. Any step can be chosen, also an
+// earlier one, so a wrong tap can be put right.
+func (s *OrderService) Progress(ctx context.Context, user User, id int64, status model.Status) (*model.Order, error) {
+	if !status.Accepted() {
+		return nil, invalid("status", "status must be confirmed, preparing, picked_up or delivered")
+	}
+	return s.move(ctx, user, id, model.Accepted, "", map[string]any{
+		"status": status, "progress_at": time.Now(), "progress_by": user.ID,
+	})
+}
+
+// Cancel takes back an accepted order, which also takes it out of the revenue.
 func (s *OrderService) Cancel(ctx context.Context, user User, id int64, note string) (*model.Order, error) {
-	return s.move(ctx, user, id, model.StatusConfirmed, note, map[string]any{
+	return s.move(ctx, user, id, model.Accepted, note, map[string]any{
 		"status": model.StatusCancelled, "cancelled_at": time.Now(), "cancelled_by": user.ID,
 	})
 }
 
-func (s *OrderService) move(ctx context.Context, user User, id int64, from model.Status, note string, changes map[string]any) (*model.Order, error) {
+func (s *OrderService) move(ctx context.Context, user User, id int64, from []model.Status, note string, changes map[string]any) (*model.Order, error) {
 	note = strings.TrimSpace(note)
 	if err := checkText("note", note, maxNote); err != nil {
 		return nil, err
@@ -342,7 +355,7 @@ func (s *OrderService) move(ctx context.Context, user User, id int64, from model
 	return order, nil
 }
 
-// Revenue adds up the confirmed orders placed from one day to another, both
+// Revenue adds up the accepted orders placed from one day to another, both
 // included. Empty dates mean this month so far.
 func (s *OrderService) Revenue(ctx context.Context, from, to string) (*dto.Revenue, error) {
 	now := time.Now().In(s.Location)

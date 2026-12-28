@@ -23,10 +23,11 @@ It has its own database and never reads the other services' tables.
 | `GET /orders/:public_id` | anybody with the id | Status, owner's note, dishes and `tracking_url`, without the guest's details |
 | `POST /geocode/reverse` | anybody | `{"lat", "lng"}` to `{"place": {"address", "lat", "lng"}}`, or `null` |
 | `POST /geocode/search` | anybody | `{"query"}`, optionally with `lat` and `lng` to look nearby first, to `{"places": [...]}` |
-| `GET /api/orders?menu_id=&status=&before_id=&limit=` | owner, admin | Orders, newest first, and how many are pending |
+| `GET /api/orders?menu_id=&status=&before_id=&limit=` | owner, admin | Orders, newest first, and how many are pending. `status` can be a list: `confirmed,preparing` |
 | `POST /api/orders/:id/confirm` | owner, admin | Optional `{"note": "20 minutes"}`, shown to the guest |
 | `POST /api/orders/:id/reject` | owner, admin | Same |
-| `POST /api/orders/:id/cancel` | admin | Cancel a confirmed order; not in the dashboard yet |
+| `POST /api/orders/:id/status` | owner, admin | `{"status": "preparing"}`, `picked_up`, `delivered` or back to `confirmed` |
+| `POST /api/orders/:id/cancel` | admin | Cancel an accepted order; not in the dashboard yet |
 | `GET /api/revenue?from=2026-12-01&to=2026-12-31` | admin | Confirmed orders per menu and per day |
 | `GET /health` | anybody | |
 
@@ -61,8 +62,11 @@ The codes a guest can run into are `invalid`, `menu_not_found`,
   order is refused with `price_changed`.
 - Orders keep their own copy of names and prices. Amounts are in cents.
 - The same `request_id` never creates a second order.
-- `pending` becomes `confirmed` or `rejected`, once. `confirmed` can become
-  `cancelled`, which takes it out of the revenue.
+- `pending` becomes `confirmed` or `rejected`, once.
+- An accepted order is `confirmed`, `preparing`, `picked_up` or `delivered`, and
+  can move between these in any order, so a wrong tap can be put right. All of
+  them count as revenue.
+- An accepted order can become `cancelled`, which takes it out of the revenue.
 - An order belongs to the day it was placed, in `orders.timezone`.
 - Address lookups are cached and sent to Nominatim at most once a second, as its
   usage policy asks. They are not needed to order.

@@ -477,6 +477,61 @@ func TestRevenueCountsOnlyConfirmed(t *testing.T) {
 	a.want(200, "", "GET", "/api/revenue", a.admin(), nil)
 }
 
+func TestProgress(t *testing.T) {
+	a := newAPI(t)
+	public, path := a.place()
+	set := func(status string) M { return M{"status": status} }
+
+	// Not before it was confirmed, and never as a way around that.
+	a.want(409, "wrong_status", "POST", path+"/status", a.owner(), set("preparing"))
+	a.want(409, "wrong_status", "POST", path+"/status", a.owner(), set("confirmed"))
+	a.want(200, "", "POST", path+"/confirm", a.owner(), M{"note": "20 минути"})
+	for _, wrong := range []string{"", "pending", "rejected", "cancelled", "eaten"} {
+		a.want(400, "invalid", "POST", path+"/status", a.owner(), set(wrong))
+	}
+	a.want(404, "order_not_found", "POST", path+"/status", a.stranger(), set("delivered"))
+	a.want(401, "unauthorized", "POST", path+"/status", "", set("delivered"))
+
+	revenue := func() any {
+		for _, m := range a.want(200, "", "GET", "/api/revenue", a.admin(), nil)["by_menu"].([]any) {
+			if m.(M)["menu_id"] == float64(a.menuID) {
+				return m.(M)["total_cents"]
+			}
+		}
+		return nil
+	}
+	// Steps can be skipped and taken back, by owners and admins.
+	for i, status := range []string{"preparing", "picked_up", "delivered", "preparing", "delivered", "confirmed"} {
+		got := a.want(200, "", "POST", path+"/status", []string{a.owner(), a.admin()}[i%2], set(status))
+		if got["status"] != status || got["progress_at"] == nil || got["owner_note"] != "20 минути" {
+			t.Fatalf("%s: got %v", status, got)
+		}
+		if seen := a.want(200, "", "GET", "/orders/"+public, "", nil); seen["status"] != status {
+			t.Fatalf("the guest sees %v, not %s", seen["status"], status)
+		}
+		if got := revenue(); got != 1680.0 {
+			t.Fatalf("%s: revenue is %v", status, got)
+		}
+		a.want(409, "wrong_status", "POST", path+"/confirm", a.owner(), nil)
+		a.want(409, "wrong_status", "POST", path+"/reject", a.owner(), nil)
+	}
+
+	list := func(status string) int {
+		got := a.want(200, "", "GET", "/api/orders?menu_id="+itoa(a.menuID)+"&status="+status, a.owner(), nil)
+		return len(got["orders"].([]any))
+	}
+	if list("confirmed,preparing,picked_up") != 1 || list("pending,delivered") != 0 {
+		t.Fatal("the status list doesn't filter")
+	}
+
+	a.want(200, "", "POST", path+"/status", a.owner(), set("delivered"))
+	a.want(200, "", "POST", path+"/cancel", a.admin(), nil)
+	a.want(409, "wrong_status", "POST", path+"/status", a.owner(), set("delivered"))
+	if got := revenue(); got != nil {
+		t.Fatalf("a cancelled order still counts: %v", got)
+	}
+}
+
 func TestPaging(t *testing.T) {
 	a := newAPI(t)
 	for range 3 {
@@ -491,6 +546,7 @@ func TestPaging(t *testing.T) {
 	}
 	a.want(400, "invalid", "GET", base+"&before_id=x", a.owner(), nil)
 	a.want(400, "invalid", "GET", base+"&status=eaten", a.owner(), nil)
+	a.want(400, "invalid", "GET", base+"&status=pending,eaten", a.owner(), nil)
 }
 
 func TestRateLimitPerGuest(t *testing.T) {

@@ -72,8 +72,8 @@ func (r *OrderRepository) first(ctx context.Context, where string, args ...any) 
 func byID(db *gorm.DB) *gorm.DB { return db.Order("id") }
 
 type Filter struct {
-	MenuIDs  []int64 // nil means every menu
-	Status   model.Status
+	MenuIDs  []int64        // nil means every menu
+	Statuses []model.Status // empty means every status
 	BeforeID int64
 	Limit    int
 }
@@ -81,8 +81,8 @@ type Filter struct {
 // List returns orders, newest first.
 func (r *OrderRepository) List(ctx context.Context, f Filter) ([]model.Order, error) {
 	q := inMenus(r.DB.WithContext(ctx), f.MenuIDs)
-	if f.Status != "" {
-		q = q.Where("status = ?", f.Status)
+	if len(f.Statuses) > 0 {
+		q = q.Where("status IN ?", f.Statuses)
 	}
 	if f.BeforeID > 0 {
 		q = q.Where("id < ?", f.BeforeID)
@@ -106,19 +106,19 @@ func inMenus(q *gorm.DB, menuIDs []int64) *gorm.DB {
 	return q.Where("menu_id IN ?", menuIDs)
 }
 
-// Move changes the order's status, but only when it still has the status it is
-// expected to have. It returns false when somebody else was first.
-func (r *OrderRepository) Move(ctx context.Context, id int64, from model.Status, changes map[string]any) (bool, error) {
+// Move changes the order's status, but only when it still has one of the
+// statuses it is expected to have. It returns false when somebody else was first.
+func (r *OrderRepository) Move(ctx context.Context, id int64, from []model.Status, changes map[string]any) (bool, error) {
 	result := r.DB.WithContext(ctx).Model(&model.Order{}).
-		Where("id = ? AND status = ?", id, from).Updates(changes)
+		Where("id = ? AND status IN ?", id, from).Updates(changes)
 	return result.RowsAffected == 1, result.Error
 }
 
-// RevenueByMenu and RevenueByDay add up the confirmed orders placed in
+// RevenueByMenu and RevenueByDay add up the accepted orders placed in
 // [from, to). Cancelled orders have another status, so they are left out.
 func (r *OrderRepository) RevenueByMenu(ctx context.Context, from, to time.Time) ([]dto.MenuRevenue, error) {
 	rows := []dto.MenuRevenue{}
-	err := r.confirmed(ctx, from, to).
+	err := r.accepted(ctx, from, to).
 		// The newest name, in case the place was renamed.
 		Select("menu_id, (array_agg(menu_name ORDER BY id DESC))[1] AS menu_name, COUNT(*) AS orders, SUM(total_cents) AS total_cents").
 		Group("menu_id").Order("total_cents DESC, menu_id").Scan(&rows).Error
@@ -127,13 +127,13 @@ func (r *OrderRepository) RevenueByMenu(ctx context.Context, from, to time.Time)
 
 func (r *OrderRepository) RevenueByDay(ctx context.Context, from, to time.Time, zone string) ([]dto.DayRevenue, error) {
 	rows := []dto.DayRevenue{}
-	err := r.confirmed(ctx, from, to).
+	err := r.accepted(ctx, from, to).
 		Select("to_char(created_at AT TIME ZONE ?, 'YYYY-MM-DD') AS day, COUNT(*) AS orders, SUM(total_cents) AS total_cents", zone).
 		Group("day").Order("day").Scan(&rows).Error
 	return rows, err
 }
 
-func (r *OrderRepository) confirmed(ctx context.Context, from, to time.Time) *gorm.DB {
+func (r *OrderRepository) accepted(ctx context.Context, from, to time.Time) *gorm.DB {
 	return r.DB.WithContext(ctx).Model(&model.Order{}).
-		Where("status = ? AND created_at >= ? AND created_at < ?", model.StatusConfirmed, from, to)
+		Where("status IN ? AND created_at >= ? AND created_at < ?", model.Accepted, from, to)
 }

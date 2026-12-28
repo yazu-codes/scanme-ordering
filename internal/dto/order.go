@@ -37,6 +37,10 @@ type RequestItem struct {
 	Note     string `json:"note"`
 }
 
+type StatusRequest struct {
+	Status model.Status `json:"status"`
+}
+
 type NoteRequest struct {
 	Note string `json:"note"`
 }

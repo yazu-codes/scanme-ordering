@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -71,8 +72,14 @@ func (h *OrderHandler) List(c *gin.Context) {
 		}
 		numbers[i] = n
 	}
+	var statuses []model.Status
+	if value := c.Query("status"); value != "" {
+		for _, s := range strings.Split(value, ",") {
+			statuses = append(statuses, model.Status(s))
+		}
+	}
 	list, err := h.Service.List(c.Request.Context(), middleware.User(c), numbers[0], repository.Filter{
-		Status:   model.Status(c.Query("status")),
+		Statuses: statuses,
 		BeforeID: numbers[1],
 		Limit:    int(numbers[2]),
 	})
@@ -92,6 +99,23 @@ func (h *OrderHandler) decide(c *gin.Context, decision model.Status) {
 		return
 	}
 	order, err := h.Service.Decide(c.Request.Context(), middleware.User(c), id, decision, note)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, order)
+}
+
+func (h *OrderHandler) Progress(c *gin.Context) {
+	id, ok := orderID(c)
+	if !ok {
+		return
+	}
+	var req dto.StatusRequest
+	if !bind(c, &req) {
+		return
+	}
+	order, err := h.Service.Progress(c.Request.Context(), middleware.User(c), id, req.Status)
 	if err != nil {
 		fail(c, err)
 		return
@@ -122,14 +146,21 @@ func (h *OrderHandler) Revenue(c *gin.Context) {
 }
 
 func idAndNote(c *gin.Context) (id int64, note string, ok bool) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil {
-		fail(c, service.ErrOrderNotFound)
+	if id, ok = orderID(c); !ok {
 		return 0, "", false
 	}
 	var req dto.NoteRequest
 	ok = bind(c, &req)
 	return id, req.Note, ok
+}
+
+func orderID(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		fail(c, service.ErrOrderNotFound)
+		return 0, false
+	}
+	return id, true
 }
 
 // bind reads a JSON body. An empty body is fine: every required field is

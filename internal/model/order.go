@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,17 +21,23 @@ const (
 	StatusPending   Status = "pending"
 	StatusConfirmed Status = "confirmed"
 	StatusRejected  Status = "rejected"
-	// StatusCancelled is only reachable from confirmed. The API supports it, the
-	// dashboard doesn't offer it yet.
+	// What happens to an order after it was confirmed.
+	StatusPreparing Status = "preparing"
+	StatusPickedUp  Status = "picked_up" // on its way to the guest
+	StatusDelivered Status = "delivered"
+	// StatusCancelled is only reachable from an accepted order. The API supports
+	// it, the dashboard doesn't offer it yet.
 	StatusCancelled Status = "cancelled"
 )
 
+// Accepted are the statuses of an order the place has agreed to. These orders
+// make up the revenue, and can move freely between these statuses.
+var Accepted = []Status{StatusConfirmed, StatusPreparing, StatusPickedUp, StatusDelivered}
+
+func (s Status) Accepted() bool { return slices.Contains(Accepted, s) }
+
 func (s Status) Valid() bool {
-	switch s {
-	case StatusPending, StatusConfirmed, StatusRejected, StatusCancelled:
-		return true
-	}
-	return false
+	return s.Accepted() || s == StatusPending || s == StatusRejected || s == StatusCancelled
 }
 
 // Order keeps its own copy of the place's name and of every dish's name and
@@ -68,6 +75,8 @@ type Order struct {
 	CreatedAt   time.Time  `json:"created_at" gorm:"not null;index"`
 	DecidedAt   *time.Time `json:"decided_at"`
 	DecidedBy   *uint      `json:"decided_by"`
+	ProgressAt  *time.Time `json:"progress_at"` // last change between accepted statuses
+	ProgressBy  *uint      `json:"progress_by"`
 	CancelledAt *time.Time `json:"cancelled_at"`
 	CancelledBy *uint      `json:"cancelled_by"`
 }
