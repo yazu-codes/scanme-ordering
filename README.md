@@ -20,7 +20,9 @@ It has its own database and never reads the other services' tables.
 | Endpoint | Who | |
 |---|---|---|
 | `POST /orders` | anybody | Place an order |
-| `GET /orders/:public_id` | anybody with the id | Status, owner's note and dishes, without the guest's details |
+| `GET /orders/:public_id` | anybody with the id | Status, owner's note, dishes and `tracking_url`, without the guest's details |
+| `POST /geocode/reverse` | anybody | `{"lat", "lng"}` to `{"place": {"address", "lat", "lng"}}`, or `null` |
+| `POST /geocode/search` | anybody | `{"query"}`, optionally with `lat` and `lng` to look nearby first, to `{"places": [...]}` |
 | `GET /api/orders?menu_id=&status=&before_id=&limit=` | owner, admin | Orders, newest first, and how many are pending |
 | `POST /api/orders/:id/confirm` | owner, admin | Optional `{"note": "20 minutes"}`, shown to the guest |
 | `POST /api/orders/:id/reject` | owner, admin | Same |
@@ -40,7 +42,13 @@ It has its own database and never reads the other services' tables.
 ```
 
 `type` decides what is required: `table` needs `customer.table`, `room` needs
-`customer.room`, `delivery` needs `name`, `phone` and `address`.
+`customer.room`, `delivery` needs `name`, `phone` and `address`. A delivery can
+also have the point the guest chose on the map, `customer.lat` and
+`customer.lng`.
+
+The answer has a `tracking_url`, for example `https://tapmy.menu/order/<id>`. It
+is the only thing a guest needs to follow the order from any device, so treat it
+like a secret between them and the place.
 
 Errors look like `{"code": "price_changed", "error": "...", "details": {...}}`.
 The codes a guest can run into are `invalid`, `menu_not_found`,
@@ -56,6 +64,8 @@ The codes a guest can run into are `invalid`, `menu_not_found`,
 - `pending` becomes `confirmed` or `rejected`, once. `confirmed` can become
   `cancelled`, which takes it out of the revenue.
 - An order belongs to the day it was placed, in `orders.timezone`.
+- Address lookups are cached and sent to Nominatim at most once a second, as its
+  usage policy asks. They are not needed to order.
 - Owners' access comes from their token, so somebody newly linked to a menu has
   to log in again.
 

@@ -26,6 +26,9 @@ type Customer struct {
 	Room    string `json:"room"`
 	Address string `json:"address"`
 	Note    string `json:"note"`
+	// The point on the map, optional and only kept for deliveries.
+	Lat *float64 `json:"lat"`
+	Lng *float64 `json:"lng"`
 }
 
 type RequestItem struct {
@@ -41,15 +44,19 @@ type NoteRequest struct {
 // PublicOrder is what anybody with the order's link can see, so it leaves out
 // the guest's name, phone and address.
 type PublicOrder struct {
-	ID         uuid.UUID    `json:"id"`
-	MenuName   string       `json:"menu_name"`
-	Type       string       `json:"type"`
-	Status     model.Status `json:"status"`
-	OwnerNote  string       `json:"owner_note"`
-	Items      []PublicItem `json:"items"`
-	TotalCents int64        `json:"total_cents"`
-	Currency   string       `json:"currency"`
-	CreatedAt  time.Time    `json:"created_at"`
+	ID uuid.UUID `json:"id"`
+	// TrackingURL is the page where the guest can follow this order from any
+	// device.
+	TrackingURL string       `json:"tracking_url"`
+	Menu        string       `json:"menu"` // the menu's url name
+	MenuName    string       `json:"menu_name"`
+	Type        string       `json:"type"`
+	Status      model.Status `json:"status"`
+	OwnerNote   string       `json:"owner_note"`
+	Items       []PublicItem `json:"items"`
+	TotalCents  int64        `json:"total_cents"`
+	Currency    string       `json:"currency"`
+	CreatedAt   time.Time    `json:"created_at"`
 }
 
 type PublicItem struct {
@@ -59,21 +66,24 @@ type PublicItem struct {
 	Note      string `json:"note"`
 }
 
-func ToPublicOrder(o *model.Order) PublicOrder {
+// ToPublicOrder needs the address of the tracking page, without the order's id.
+func ToPublicOrder(o *model.Order, trackingPage string) PublicOrder {
 	items := make([]PublicItem, 0, len(o.Items))
 	for _, it := range o.Items {
 		items = append(items, PublicItem{Name: it.Name, UnitCents: it.UnitCents, Quantity: it.Quantity, Note: it.Note})
 	}
 	return PublicOrder{
-		ID:         o.PublicID,
-		MenuName:   o.MenuName,
-		Type:       string(o.Type),
-		Status:     o.Status,
-		OwnerNote:  o.OwnerNote,
-		Items:      items,
-		TotalCents: o.TotalCents,
-		Currency:   o.Currency,
-		CreatedAt:  o.CreatedAt,
+		ID:          o.PublicID,
+		TrackingURL: trackingPage + "/" + o.PublicID.String(),
+		Menu:        o.MenuURLName,
+		MenuName:    o.MenuName,
+		Type:        string(o.Type),
+		Status:      o.Status,
+		OwnerNote:   o.OwnerNote,
+		Items:       items,
+		TotalCents:  o.TotalCents,
+		Currency:    o.Currency,
+		CreatedAt:   o.CreatedAt,
 	}
 }
 

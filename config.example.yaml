@@ -28,3 +28,14 @@ orders:
   # burst generous.
   per_minute: 10
   burst: 30
+  # Where guests follow their order; the order's id is added to it.
+  tracking_page: https://tapmy.menu/order
+
+# Turns points on the delivery map into addresses and back. Any Nominatim
+# server works. The default is OpenStreetMap's public one, which is fine for
+# modest use but comes without guarantees. An empty url switches lookups off;
+# guests then type their address.
+geocoding:
+  url: https://nominatim.openstreetmap.org
+  user_agent: TapMyMenu-ordering/1.0 (+https://tapmy.menu)
+  language: bg

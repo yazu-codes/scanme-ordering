@@ -52,7 +52,7 @@ func RateLimit(perMinute float64, burst int) gin.HandlerFunc {
 		mu.Unlock()
 
 		if !allowed {
-			abort(c, http.StatusTooManyRequests, "too_many_requests", "too many orders, please wait a minute")
+			abort(c, http.StatusTooManyRequests, "too_many_requests", "too many requests, please wait a minute")
 			return
 		}
 		c.Next()

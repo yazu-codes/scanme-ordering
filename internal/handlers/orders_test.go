@@ -79,7 +79,7 @@ func newAPI(t *testing.T) *api {
 	a.orders = &service.OrderService{
 		Orders: &repository.OrderRepository{DB: db}, Menus: menus.NewClient(fake.URL), Currency: "EUR", Location: sofia,
 	}
-	a.router = NewRouter(&config.Config{JWTSecret: secret, PerMinute: 600, Burst: 100}, a.orders)
+	a.router = NewRouter(&config.Config{JWTSecret: secret, PerMinute: 600, Burst: 100, TrackingPage: "https://example.com/order"}, a.orders)
 	return a
 }
 
@@ -219,11 +219,70 @@ func TestDelivery(t *testing.T) {
 
 	// The guest's link must not reveal who they are or where they live.
 	raw, _ := json.Marshal(a.want(200, "", "GET", "/orders/"+public["id"].(string), "", nil))
-	for _, private := range []string{"Ivan", "359888123456", "Main 1"} {
+	for _, private := range []string{"Ivan", "359888123456", "Main 1", "lat"} {
 		if bytes.Contains(raw, []byte(private)) {
 			t.Fatalf("the public order contains %q: %s", private, raw)
 		}
 	}
+}
+
+func TestDeliveryPoint(t *testing.T) {
+	a := newAPI(t)
+	order := tableOrder()
+	order["type"] = "delivery"
+	place := func(customer M) M {
+		order["request_id"] = uuid.NewString()
+		order["customer"] = customer
+		a.want(201, "", "POST", "/orders", "", order)
+		return a.want(200, "", "GET", "/api/orders?limit=1", a.owner(), nil)["orders"].([]any)[0].(M)
+	}
+	who := func(extra M) M {
+		c := M{"name": "Ivan", "phone": "+359888123456", "address": "Main 1", "table": "4"}
+		for k, v := range extra {
+			c[k] = v
+		}
+		return c
+	}
+
+	if got := place(who(M{"lat": 42.0209, "lng": 23.0943})); got["customer_lat"] != 42.0209 || got["customer_lng"] != 23.0943 {
+		t.Fatalf("point not saved: %v", got)
+	}
+	if got := place(who(nil)); got["customer_lat"] != nil {
+		t.Fatalf("a point appeared: %v", got)
+	}
+	for _, bad := range []M{{"lat": 42.0}, {"lng": 23.0}, {"lat": 91, "lng": 0}, {"lat": 0, "lng": -181}} {
+		order["request_id"] = uuid.NewString()
+		order["customer"] = who(bad)
+		a.want(400, "invalid", "POST", "/orders", "", order)
+	}
+
+	// Somebody at a table doesn't share where they are.
+	order["type"] = "table"
+	if got := place(who(M{"lat": 42.0209, "lng": 23.0943})); got["customer_lat"] != nil {
+		t.Fatalf("a table order kept the point: %v", got)
+	}
+}
+
+func TestTrackingLink(t *testing.T) {
+	a := newAPI(t)
+	placed := a.want(201, "", "POST", "/orders", "", tableOrder())
+	id := placed["id"].(string)
+	if placed["tracking_url"] != "https://example.com/order/"+id || placed["menu"] != "babuch" {
+		t.Fatalf("got %v", placed)
+	}
+	if later := a.want(200, "", "GET", "/orders/"+id, "", nil); later["tracking_url"] != placed["tracking_url"] {
+		t.Fatalf("the link changed: %v", later)
+	}
+}
+
+func TestGeocodeRequests(t *testing.T) {
+	a := newAPI(t)
+	a.want(400, "invalid", "POST", "/geocode/reverse", "", M{})
+	a.want(400, "invalid", "POST", "/geocode/reverse", "", M{"lat": 100, "lng": 0})
+	a.want(400, "invalid", "POST", "/geocode/search", "", M{"query": "ab"})
+	// Not configured in these tests.
+	a.want(503, "geocoding_unavailable", "POST", "/geocode/reverse", "", M{"lat": 42, "lng": 23})
+	a.want(503, "geocoding_unavailable", "POST", "/geocode/search", "", M{"query": "ул. Пирин 5"})
 }
 
 func TestRefusedOrders(t *testing.T) {

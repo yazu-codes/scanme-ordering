@@ -7,6 +7,7 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/yazu-codes/scanme-ordering.git/internal/config"
+	"github.com/yazu-codes/scanme-ordering.git/internal/geocode"
 	"github.com/yazu-codes/scanme-ordering.git/internal/middleware"
 	"github.com/yazu-codes/scanme-ordering.git/internal/service"
 )
@@ -28,11 +29,16 @@ func NewRouter(cfg *config.Config, orders *service.OrderService) *gin.Engine {
 		MaxAge:          12 * time.Hour,
 	}))
 
-	h := &OrderHandler{Service: orders}
+	h := &OrderHandler{Service: orders, TrackingPage: cfg.TrackingPage}
+	g := &GeocodeHandler{Client: geocode.NewClient(cfg.Geocoding.URL, cfg.Geocoding.UserAgent, cfg.Geocoding.Language)}
 
 	router.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 	router.POST("/orders", middleware.RateLimit(cfg.PerMinute, cfg.Burst), h.Create)
 	router.GET("/orders/:id", h.Status)
+
+	lookups := router.Group("/geocode", middleware.RateLimit(30, 30))
+	lookups.POST("/reverse", g.Reverse)
+	lookups.POST("/search", g.Search)
 
 	api := router.Group("/api", middleware.Auth(cfg.JWTSecret))
 	api.GET("/orders", h.List)

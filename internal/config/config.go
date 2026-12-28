@@ -24,6 +24,14 @@ type Config struct {
 	Location       *time.Location
 	PerMinute      float64
 	Burst          int
+	TrackingPage   string
+	Geocoding      Geocoding
+}
+
+type Geocoding struct {
+	URL       string // empty switches address lookups off
+	UserAgent string
+	Language  string
 }
 
 // Load reads the config from CONFIG_YAML_ORDERING, or from ./config.yaml when
@@ -39,6 +47,10 @@ func Load() (*Config, error) {
 	v.SetDefault("orders.timezone", "Europe/Sofia")
 	v.SetDefault("orders.per_minute", 10)
 	v.SetDefault("orders.burst", 30)
+	v.SetDefault("orders.tracking_page", "https://tapmy.menu/order")
+	v.SetDefault("geocoding.url", "https://nominatim.openstreetmap.org")
+	v.SetDefault("geocoding.user_agent", "TapMyMenu-ordering/1.0 (+https://tapmy.menu)")
+	v.SetDefault("geocoding.language", "bg")
 
 	if yaml := os.Getenv(EnvVar); yaml != "" {
 		if err := v.ReadConfig(strings.NewReader(yaml)); err != nil {
@@ -59,6 +71,12 @@ func Load() (*Config, error) {
 		Currency:       v.GetString("orders.currency"),
 		PerMinute:      v.GetFloat64("orders.per_minute"),
 		Burst:          v.GetInt("orders.burst"),
+		TrackingPage:   strings.TrimRight(v.GetString("orders.tracking_page"), "/"),
+		Geocoding: Geocoding{
+			URL:       v.GetString("geocoding.url"),
+			UserAgent: v.GetString("geocoding.user_agent"),
+			Language:  v.GetString("geocoding.language"),
+		},
 		DSN: fmt.Sprintf(
 			"host=%s user=%s password=%s dbname=%s port=%d sslmode=%s TimeZone=%s",
 			quote(v.GetString("database.host")), quote(v.GetString("database.user")),

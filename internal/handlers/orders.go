@@ -20,6 +20,8 @@ const maxBody = 64 << 10
 
 type OrderHandler struct {
 	Service *service.OrderService
+	// TrackingPage is where guests follow their order, without the order's id.
+	TrackingPage string
 }
 
 // Create is public: guests order without an account.
@@ -37,7 +39,7 @@ func (h *OrderHandler) Create(c *gin.Context) {
 	if created {
 		status = http.StatusCreated
 	}
-	c.JSON(status, dto.ToPublicOrder(order))
+	c.JSON(status, dto.ToPublicOrder(order, h.TrackingPage))
 }
 
 // Status is public too. The order's random id is what keeps it private.
@@ -52,7 +54,7 @@ func (h *OrderHandler) Status(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, dto.ToPublicOrder(order))
+	c.JSON(http.StatusOK, dto.ToPublicOrder(order, h.TrackingPage))
 }
 
 func (h *OrderHandler) List(c *gin.Context) {

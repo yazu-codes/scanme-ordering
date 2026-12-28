@@ -43,6 +43,8 @@ type Order struct {
 	RequestID uuid.UUID `json:"-" gorm:"type:uuid;not null;uniqueIndex:idx_orders_menu_request"`
 	MenuID    int64     `json:"menu_id" gorm:"not null;uniqueIndex:idx_orders_menu_request;index:idx_orders_menu_status"`
 	MenuName  string    `json:"menu_name" gorm:"not null"`
+	// MenuURLName leads the guest back to the menu. Empty on older orders.
+	MenuURLName string `json:"menu_url_name" gorm:"not null;default:''"`
 
 	Type   OrderType `json:"type" gorm:"not null"`
 	Status Status    `json:"status" gorm:"not null;index:idx_orders_menu_status"`
@@ -53,6 +55,9 @@ type Order struct {
 	CustomerRoom    string `json:"customer_room" gorm:"not null;default:''"`
 	CustomerAddress string `json:"customer_address" gorm:"not null;default:''"`
 	CustomerNote    string `json:"customer_note" gorm:"not null;default:''"`
+	// The point the guest chose on the map, for deliveries. Both or neither.
+	CustomerLat *float64 `json:"customer_lat"`
+	CustomerLng *float64 `json:"customer_lng"`
 
 	Items      []OrderItem `json:"items" gorm:"constraint:OnDelete:CASCADE"`
 	TotalCents int64       `json:"total_cents" gorm:"not null"`

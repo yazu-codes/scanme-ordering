@@ -96,6 +96,7 @@ func (s *OrderService) Place(ctx context.Context, req dto.CreateOrderRequest) (o
 		RequestID:       req.RequestID,
 		MenuID:          menu.ID,
 		MenuName:        menu.Name,
+		MenuURLName:     req.Menu,
 		Type:            req.Type,
 		Status:          model.StatusPending,
 		CustomerName:    req.Customer.Name,
@@ -104,6 +105,8 @@ func (s *OrderService) Place(ctx context.Context, req dto.CreateOrderRequest) (o
 		CustomerRoom:    req.Customer.Room,
 		CustomerAddress: req.Customer.Address,
 		CustomerNote:    req.Customer.Note,
+		CustomerLat:     req.Customer.Lat,
+		CustomerLng:     req.Customer.Lng,
 		Items:           items,
 		TotalCents:      total,
 		Currency:        s.Currency,
@@ -155,7 +158,16 @@ func trim(req *dto.CreateOrderRequest) {
 	}
 	if req.Type != model.TypeDelivery {
 		c.Address = ""
+		c.Lat, c.Lng = nil, nil
 	}
+}
+
+// ValidPoint accepts a point on the map, or none at all.
+func ValidPoint(lat, lng *float64) bool {
+	if lat == nil || lng == nil {
+		return lat == nil && lng == nil
+	}
+	return *lat >= -90 && *lat <= 90 && *lng >= -180 && *lng <= 180
 }
 
 func validate(req dto.CreateOrderRequest) error {
@@ -195,6 +207,10 @@ func validate(req dto.CreateOrderRequest) error {
 	}
 	if delivery && countDigits(c.Phone) < 6 {
 		return invalid("customer.phone", "customer.phone doesn't look like a phone number")
+	}
+
+	if !ValidPoint(c.Lat, c.Lng) {
+		return invalid("customer.lat", "customer.lat and customer.lng must be a point on the map")
 	}
 
 	if len(req.Items) == 0 {
