@@ -1,0 +1,30 @@
+server:
+  port: 8080
+  # Header that holds the guest's real address, used for rate limiting. Railway
+  # sets X-Real-IP. Leave empty when nothing sits in front of the service,
+  # otherwise guests could fake it.
+  client_ip_header: X-Real-IP
+
+database:
+  host: localhost
+  port: 5432
+  user: postgres
+  password:
+  dbname: scanme_ordering
+  sslmode: disable
+  timezone: UTC
+
+# Must be the same secret as in scanme-auth and scanme.
+jwt_secret: ""
+
+menu_service:
+  url: https://scanme-production.up.railway.app
+
+orders:
+  currency: EUR
+  # Decides where a day starts and ends in the revenue report.
+  timezone: Europe/Sofia
+  # Per guest address. Guests on the same Wi-Fi share one address, so keep the
+  # burst generous.
+  per_minute: 10
+  burst: 30

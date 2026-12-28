@@ -1,0 +1,8 @@
+config.yaml
+*.log
+/api
+/bin/
+.env
+.idea/
+.vscode/
+.DS_Store
