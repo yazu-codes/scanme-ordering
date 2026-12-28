@@ -145,6 +145,23 @@ func (h *OrderHandler) Revenue(c *gin.Context) {
 	c.JSON(http.StatusOK, report)
 }
 
+func (h *OrderHandler) Stats(c *gin.Context) {
+	var menuID int64
+	if value := c.Query("menu_id"); value != "" {
+		var err error
+		if menuID, err = strconv.ParseInt(value, 10, 64); err != nil || menuID < 1 {
+			c.JSON(http.StatusBadRequest, gin.H{"code": "invalid", "error": "menu_id must be a positive number"})
+			return
+		}
+	}
+	stats, err := h.Service.Stats(c.Request.Context(), c.Query("from"), c.Query("to"), menuID)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, stats)
+}
+
 func idAndNote(c *gin.Context) (id int64, note string, ok bool) {
 	if id, ok = orderID(c); !ok {
 		return 0, "", false

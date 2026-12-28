@@ -116,9 +116,13 @@ func (r *OrderRepository) Move(ctx context.Context, id int64, from []model.Statu
 
 // RevenueByMenu and RevenueByDay add up the accepted orders placed in
 // [from, to). Cancelled orders have another status, so they are left out.
-func (r *OrderRepository) RevenueByMenu(ctx context.Context, from, to time.Time) ([]dto.MenuRevenue, error) {
+func (r *OrderRepository) RevenueByMenu(ctx context.Context, from, to time.Time, menuID int64) ([]dto.MenuRevenue, error) {
 	rows := []dto.MenuRevenue{}
-	err := r.accepted(ctx, from, to).
+	q := r.accepted(ctx, from, to)
+	if menuID != 0 {
+		q = q.Where("menu_id = ?", menuID)
+	}
+	err := q.
 		// The newest name, in case the place was renamed.
 		Select("menu_id, (array_agg(menu_name ORDER BY id DESC))[1] AS menu_name, COUNT(*) AS orders, SUM(total_cents) AS total_cents").
 		Group("menu_id").Order("total_cents DESC, menu_id").Scan(&rows).Error

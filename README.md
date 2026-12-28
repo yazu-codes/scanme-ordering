@@ -29,6 +29,9 @@ It has its own database and never reads the other services' tables.
 | `POST /api/orders/:id/status` | owner, admin | `{"status": "preparing"}`, `picked_up`, `delivered` or back to `confirmed` |
 | `POST /api/orders/:id/cancel` | admin | Cancel an accepted order; not in the dashboard yet |
 | `GET /api/revenue?from=2026-12-01&to=2026-12-31` | admin | Confirmed orders per menu and per day |
+| `GET /api/stats?from=&to=&menu_id=` | admin | Numbers about the orders of a period, next to the period before it |
+| `GET /api/fees?month=2026-12` | admin | What every place owes TapMyMenu for a month |
+| `POST /api/fees/rates` | admin | `{"menu_id": 23, "percent": 7.5, "from": "2026-12"}`; without `menu_id` it sets the default, `"percent": null` puts a place back on it |
 | `GET /health` | anybody | |
 
 ```json
@@ -68,6 +71,9 @@ The codes a guest can run into are `invalid`, `menu_not_found`,
   them count as revenue.
 - An accepted order can become `cancelled`, which takes it out of the revenue.
 - An order belongs to the day it was placed, in `orders.timezone`.
+- The fee of a month is the place's revenue in that month times its rate in that
+  month. A rate starts at the beginning of a month, this one or a later one, so
+  months that are over never change. Nothing is charged automatically.
 - Address lookups are cached and sent to Nominatim at most once a second, as its
   usage policy asks. They are not needed to order.
 - Owners' access comes from their token, so somebody newly linked to a menu has

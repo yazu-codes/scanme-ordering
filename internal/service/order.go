@@ -355,12 +355,11 @@ func (s *OrderService) move(ctx context.Context, user User, id int64, from []mod
 	return order, nil
 }
 
-// Revenue adds up the accepted orders placed from one day to another, both
-// included. Empty dates mean this month so far.
-func (s *OrderService) Revenue(ctx context.Context, from, to string) (*dto.Revenue, error) {
+// period reads two days, both included. Empty dates mean this month so far.
+func (s *OrderService) period(from, to string) (start, end time.Time, err error) {
 	now := time.Now().In(s.Location)
-	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, s.Location)
-	end := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, s.Location)
+	start = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, s.Location)
+	end = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, s.Location)
 	for _, d := range []struct {
 		name, value string
 		target      *time.Time
@@ -370,19 +369,29 @@ func (s *OrderService) Revenue(ctx context.Context, from, to string) (*dto.Reven
 		}
 		day, err := time.ParseInLocation(time.DateOnly, d.value, s.Location)
 		if err != nil {
-			return nil, invalid(d.name, d.name+" must look like 2026-12-31")
+			return start, end, invalid(d.name, d.name+" must look like 2026-12-31")
 		}
 		*d.target = day
 	}
 	if end.Before(start) {
-		return nil, invalid("to", "to can't be before from")
+		return start, end, invalid("to", "to can't be before from")
 	}
 	if end.After(start.AddDate(0, 0, maxDays)) {
-		return nil, invalid("to", "the period can be at most a year")
+		return start, end, invalid("to", "the period can be at most a year")
+	}
+	return start, end, nil
+}
+
+// Revenue adds up the accepted orders placed from one day to another, both
+// included. Empty dates mean this month so far.
+func (s *OrderService) Revenue(ctx context.Context, from, to string) (*dto.Revenue, error) {
+	start, end, err := s.period(from, to)
+	if err != nil {
+		return nil, err
 	}
 
 	until := end.AddDate(0, 0, 1)
-	byMenu, err := s.Orders.RevenueByMenu(ctx, start, until)
+	byMenu, err := s.Orders.RevenueByMenu(ctx, start, until, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -399,4 +408,71 @@ func (s *OrderService) Revenue(ctx context.Context, from, to string) (*dto.Reven
 		report.TotalCents += m.TotalCents
 	}
 	return report, nil
+}
+
+// Stats describes the orders of a period, of one menu or, with menuID 0, of all.
+func (s *OrderService) Stats(ctx context.Context, from, to string, menuID int64) (*dto.Stats, error) {
+	start, end, err := s.period(from, to)
+	if err != nil {
+		return nil, err
+	}
+	days := 0
+	for d := start; !d.After(end); d = d.AddDate(0, 0, 1) {
+		days++
+	}
+	now := repository.Period{From: start, To: end.AddDate(0, 0, 1), MenuID: menuID, Zone: s.Location.String()}
+	before := now
+	before.From, before.To = start.AddDate(0, 0, -days), start
+
+	st := &dto.Stats{
+		From: start.Format(time.DateOnly), To: end.Format(time.DateOnly), Currency: s.Currency,
+		ByHour: make([]int64, 24), ByWeekday: make([]int64, 7),
+	}
+	if st.Totals, err = s.Orders.Totals(ctx, now); err != nil {
+		return nil, err
+	}
+	if st.Previous, err = s.Orders.Totals(ctx, before); err != nil {
+		return nil, err
+	}
+	if st.ByType, err = s.Orders.StatsByType(ctx, now); err != nil {
+		return nil, err
+	}
+	if st.TopDishes, err = s.Orders.TopDishes(ctx, now, 10); err != nil {
+		return nil, err
+	}
+	if st.ByMenu, err = s.Orders.RevenueByMenu(ctx, now.From, now.To, menuID); err != nil {
+		return nil, err
+	}
+
+	hours, err := s.Orders.CountBy(ctx, now, "hour")
+	if err != nil {
+		return nil, err
+	}
+	weekdays, err := s.Orders.CountBy(ctx, now, "isodow")
+	if err != nil {
+		return nil, err
+	}
+	for i := range st.ByHour {
+		st.ByHour[i] = hours[i]
+	}
+	for i := range st.ByWeekday {
+		st.ByWeekday[i] = weekdays[i+1]
+	}
+
+	// Days without orders too, so that a chart shows them as zero.
+	rows, err := s.Orders.StatsByDay(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	byDay := make(map[string]dto.StatsDay, len(rows))
+	for _, row := range rows {
+		byDay[row.Day] = row
+	}
+	for i := range days {
+		day := start.AddDate(0, 0, i).Format(time.DateOnly)
+		row := byDay[day]
+		row.Day = day
+		st.ByDay = append(st.ByDay, row)
+	}
+	return st, nil
 }

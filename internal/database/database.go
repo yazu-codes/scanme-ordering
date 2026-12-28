@@ -20,5 +20,5 @@ func Connect(dsn string) (*gorm.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	return db, db.AutoMigrate(&model.Order{}, &model.OrderItem{})
+	return db, db.AutoMigrate(&model.Order{}, &model.OrderItem{}, &model.FeeRate{})
 }

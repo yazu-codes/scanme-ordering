@@ -9,6 +9,7 @@ import (
 	"github.com/yazu-codes/scanme-ordering.git/internal/config"
 	"github.com/yazu-codes/scanme-ordering.git/internal/geocode"
 	"github.com/yazu-codes/scanme-ordering.git/internal/middleware"
+	"github.com/yazu-codes/scanme-ordering.git/internal/repository"
 	"github.com/yazu-codes/scanme-ordering.git/internal/service"
 )
 
@@ -30,6 +31,10 @@ func NewRouter(cfg *config.Config, orders *service.OrderService) *gin.Engine {
 	}))
 
 	h := &OrderHandler{Service: orders, TrackingPage: cfg.TrackingPage}
+	f := &FeeHandler{Service: &service.FeeService{
+		Fees: &repository.FeeRepository{DB: orders.Orders.DB}, Orders: orders.Orders,
+		Currency: orders.Currency, Location: orders.Location,
+	}}
 	g := &GeocodeHandler{Client: geocode.NewClient(cfg.Geocoding.URL, cfg.Geocoding.UserAgent, cfg.Geocoding.Language)}
 
 	router.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
@@ -48,6 +53,9 @@ func NewRouter(cfg *config.Config, orders *service.OrderService) *gin.Engine {
 
 	admin := api.Group("", middleware.AdminOnly)
 	admin.GET("/revenue", h.Revenue)
+	admin.GET("/stats", h.Stats)
+	admin.GET("/fees", f.Report)
+	admin.POST("/fees/rates", f.SetRate)
 	// Not offered in the dashboard yet.
 	admin.POST("/orders/:id/cancel", h.Cancel)
 
