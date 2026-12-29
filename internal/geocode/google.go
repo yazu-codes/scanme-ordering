@@ -142,7 +142,7 @@ func (g *Google) Reverse(ctx context.Context, lat, lng float64) (*Place, error) 
 }
 
 func (g *Google) Search(ctx context.Context, query string, near *Near) ([]Place, error) {
-	params := url.Values{"address": {clean(query)}}
+	params := url.Values{"address": {Clean(query)}}
 	if g.country != "" {
 		params.Set("components", "country:"+g.country)
 	}

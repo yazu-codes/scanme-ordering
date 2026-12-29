@@ -34,7 +34,7 @@ func NewRouter(cfg *config.Config, orders *service.OrderService) *gin.Engine {
 		Fees: &repository.FeeRepository{DB: orders.Orders.DB}, Orders: orders.Orders,
 		Currency: orders.Currency, Location: orders.Location,
 	}}
-	g := newGeocodeHandler(cfg.Geocoding)
+	g := newGeocodeHandler(cfg.Geocoding, orders.Menus, orders.Orders.DB)
 
 	router.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 	router.POST("/orders", middleware.RateLimit(cfg.PerMinute, cfg.Burst), h.Create)
@@ -46,7 +46,7 @@ func NewRouter(cfg *config.Config, orders *service.OrderService) *gin.Engine {
 	lookups.POST("/search", g.Search)
 	lookups.POST("/place", g.Place)
 	// One for every few letters.
-	router.POST("/geocode/suggest", middleware.RateLimit(90, 60), g.Suggest)
+	router.POST("/geocode/suggest", middleware.RateLimit(120, 80), g.Suggest)
 
 	api := router.Group("/api", middleware.Auth(cfg.JWTSecret))
 	api.GET("/orders", h.List)

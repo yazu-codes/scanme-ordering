@@ -43,6 +43,10 @@ geocoding:
   url: https://nominatim.openstreetmap.org
   user_agent: TapMyMenu-ordering/1.0 (+https://tapmy.menu)
   language: bg
+  # Where the streets around a restaurant come from, for suggestions while guests
+  # type: an Overpass API server that allows commercial use. Asked about once in
+  # six weeks for every restaurant. Empty switches suggestions off.
+  streets_url: https://overpass.private.coffee/api/interpreter
   country: bg # searches stay inside it; empty searches everywhere
   google_server_key: ""
   google_browser_key: ""

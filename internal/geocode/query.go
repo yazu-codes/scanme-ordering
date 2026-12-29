@@ -16,7 +16,8 @@ var insideBuilding = regexp.MustCompile(
 
 var numberSign = regexp.MustCompile(`\s*(№|#)\s*`)
 
-func clean(query string) string {
+// Clean takes out what no map knows.
+func Clean(query string) string {
 	query = numberSign.ReplaceAllString(query, " ")
 	for {
 		// One at a time: neighbours share the comma between them.
@@ -45,7 +46,7 @@ func withoutNumber(query string) string {
 	if loc == nil {
 		return query
 	}
-	return clean(query[:loc[3]] + query[loc[6]:])
+	return Clean(query[:loc[3]] + query[loc[6]:])
 }
 
 // Longest first; the official way to write Bulgarian in Latin letters, plus

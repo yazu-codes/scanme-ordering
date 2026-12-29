@@ -66,7 +66,7 @@ func (c *Nominatim) Reverse(ctx context.Context, lat, lng float64) (*Place, erro
 }
 
 func (c *Nominatim) Search(ctx context.Context, query string, near *Near) ([]Place, error) {
-	query = clean(query)
+	query = Clean(query)
 	attempts := []string{query, withoutNumber(query)}
 	if other := inCyrillic(query); other != "" {
 		attempts = []string{query, other, withoutNumber(other)}

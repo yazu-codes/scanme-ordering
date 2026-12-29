@@ -29,10 +29,11 @@ type Config struct {
 }
 
 type Geocoding struct {
-	URL       string // empty switches address lookups off
-	UserAgent string
-	Language  string
-	Country   string // searches stay inside it, like "bg"; empty is everywhere
+	URL        string // empty switches address lookups off
+	UserAgent  string
+	Language   string
+	StreetsURL string // where the streets around restaurants come from; empty switches suggestions off
+	Country    string // searches stay inside it, like "bg"; empty is everywhere
 
 	// Google Maps, instead of OpenStreetMap, once both are set.
 	GoogleServerKey  string // for lookups, secret
@@ -59,6 +60,7 @@ func Load() (*Config, error) {
 	v.SetDefault("geocoding.user_agent", "TapMyMenu-ordering/1.0 (+https://tapmy.menu)")
 	v.SetDefault("geocoding.language", "bg")
 	v.SetDefault("geocoding.country", "bg")
+	v.SetDefault("geocoding.streets_url", "https://overpass.private.coffee/api/interpreter")
 
 	if yaml := os.Getenv(EnvVar); yaml != "" {
 		if err := v.ReadConfig(strings.NewReader(yaml)); err != nil {
@@ -81,10 +83,11 @@ func Load() (*Config, error) {
 		Burst:          v.GetInt("orders.burst"),
 		TrackingPage:   strings.TrimRight(v.GetString("orders.tracking_page"), "/"),
 		Geocoding: Geocoding{
-			URL:       v.GetString("geocoding.url"),
-			UserAgent: v.GetString("geocoding.user_agent"),
-			Language:  v.GetString("geocoding.language"),
-			Country:   v.GetString("geocoding.country"),
+			URL:        v.GetString("geocoding.url"),
+			UserAgent:  v.GetString("geocoding.user_agent"),
+			Language:   v.GetString("geocoding.language"),
+			Country:    v.GetString("geocoding.country"),
+			StreetsURL: v.GetString("geocoding.streets_url"),
 
 			GoogleServerKey:  strings.TrimSpace(v.GetString("geocoding.google_server_key")),
 			GoogleBrowserKey: strings.TrimSpace(v.GetString("geocoding.google_browser_key")),

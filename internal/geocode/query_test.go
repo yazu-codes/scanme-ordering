@@ -15,8 +15,8 @@ func TestClean(t *testing.T) {
 		"ул. Входна 5":            "ул. Входна 5",
 		"ул. Етър 12":             "ул. Етър 12",
 	} {
-		if got := clean(in); got != want {
-			t.Errorf("clean(%q) = %q, want %q", in, got, want)
+		if got := Clean(in); got != want {
+			t.Errorf("Clean(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

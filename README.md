@@ -21,10 +21,11 @@ It has its own database and never reads the other services' tables.
 |---|---|---|
 | `POST /orders` | anybody | Place an order |
 | `GET /orders/:public_id` | anybody with the id | Status, owner's note, dishes and `tracking_url`, without the guest's details |
-| `GET /geocode/config` | anybody | Which map the page shows: `{"map": "osm"}`, or `google` with its browser key |
+| `GET /geocode/config?menu=` | anybody | Which map the page shows, `osm` or `google` with its browser key, and whether there are suggestions |
 | `POST /geocode/reverse` | anybody | `{"lat", "lng"}` to `{"place": {"address", "lat", "lng", "precision"}}`, or `null`. `precision` is `building`, `street` or `area` |
 | `POST /geocode/search` | anybody | `{"query"}`, optionally with `lat` and `lng` to look nearby first, to `{"places": [...]}` |
-| `POST /geocode/suggest`, `/geocode/place` | anybody | Google only: `{"query", "session"}` to `{"suggestions": [{"id", "address"}]}`, and `{"id", "session"}` to a place |
+| `POST /geocode/suggest` | anybody | While typing: `{"menu", "query"}` to `{"suggestions": [...]}`, places from the streets around the restaurant. With `"map": "google"` they only have an `id` and an `address` |
+| `POST /geocode/place` | anybody | Google only: `{"id", "session"}` to a place |
 | `GET /api/orders?menu_id=&status=&before_id=&limit=` | owner, admin | Orders, newest first, and how many are pending. `status` can be a list: `confirmed,preparing` |
 | `POST /api/orders/:id/confirm` | owner, admin | Optional `{"note": "20 minutes"}`, shown to the guest |
 | `POST /api/orders/:id/reject` | owner, admin | Same |
@@ -83,6 +84,11 @@ The codes a guest can run into are `invalid`, `menu_not_found`,
   never while somebody is typing, as its
   [usage policy](https://operations.osmfoundation.org/policies/nominatim/) asks.
   They are not needed to order.
+- For every restaurant with a delivery area, the streets, districts and building
+  numbers around it are downloaded once from an Overpass API server, kept in
+  `street_areas` and refreshed after six weeks. Suggestions, addresses under the
+  pin and most searches come from there, so nobody is asked while guests type.
+  After a refusal it waits six hours. Without them guests can still search.
 - Requests to look something up say which `map` the page shows, because Google's
   addresses may only be used next to Google's map.
 - Owners' access comes from their token, so somebody newly linked to a menu has

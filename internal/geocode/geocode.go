@@ -41,6 +41,8 @@ type Place struct {
 	Lat       float64   `json:"lat"`
 	Lng       float64   `json:"lng"`
 	Precision Precision `json:"precision"`
+	// A suggested street or district that still needs a number behind it.
+	NeedsNumber bool `json:"needs_number,omitempty"`
 }
 
 // Near is where to look first. Places further away can still be found.

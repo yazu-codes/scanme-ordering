@@ -22,6 +22,14 @@ type Menu struct {
 	OrderTypes []string
 	OrderHours map[string]Hours // by order type
 	Items      map[int64]Item   // enabled items only
+	Area       *DeliveryArea    // nil when nobody has set it
+}
+
+// DeliveryArea is where the place is and how far it delivers, 0 for no limit.
+type DeliveryArea struct {
+	Lat      float64 `json:"lat"`
+	Lng      float64 `json:"lng"`
+	RadiusKm float64 `json:"radius_km"`
 }
 
 type Item struct {
@@ -58,6 +66,7 @@ func (c *Client) Get(ctx context.Context, urlName string) (*Menu, error) {
 			ID         int64            `json:"id"`
 			OrderTypes []string         `json:"order_types"`
 			OrderHours map[string]Hours `json:"order_hours"`
+			Area       *DeliveryArea    `json:"delivery_area"`
 			Owner      struct {
 				Name string `json:"menu_owner_name"`
 			} `json:"menu_owner"`
@@ -84,6 +93,7 @@ func (c *Client) Get(ctx context.Context, urlName string) (*Menu, error) {
 		Name:       body.Menu.Owner.Name,
 		OrderTypes: body.Menu.OrderTypes,
 		OrderHours: body.Menu.OrderHours,
+		Area:       body.Menu.Area,
 		Items:      make(map[int64]Item, len(body.Menu.Items)),
 	}
 	for _, it := range body.Menu.Items {
