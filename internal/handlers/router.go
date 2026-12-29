@@ -7,7 +7,6 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/yazu-codes/scanme-ordering.git/internal/config"
-	"github.com/yazu-codes/scanme-ordering.git/internal/geocode"
 	"github.com/yazu-codes/scanme-ordering.git/internal/middleware"
 	"github.com/yazu-codes/scanme-ordering.git/internal/repository"
 	"github.com/yazu-codes/scanme-ordering.git/internal/service"
@@ -35,15 +34,19 @@ func NewRouter(cfg *config.Config, orders *service.OrderService) *gin.Engine {
 		Fees: &repository.FeeRepository{DB: orders.Orders.DB}, Orders: orders.Orders,
 		Currency: orders.Currency, Location: orders.Location,
 	}}
-	g := &GeocodeHandler{Client: geocode.NewClient(cfg.Geocoding.URL, cfg.Geocoding.UserAgent, cfg.Geocoding.Language)}
+	g := newGeocodeHandler(cfg.Geocoding)
 
 	router.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 	router.POST("/orders", middleware.RateLimit(cfg.PerMinute, cfg.Burst), h.Create)
 	router.GET("/orders/:id", h.Status)
 
+	router.GET("/geocode/config", g.Config)
 	lookups := router.Group("/geocode", middleware.RateLimit(30, 30))
 	lookups.POST("/reverse", g.Reverse)
 	lookups.POST("/search", g.Search)
+	lookups.POST("/place", g.Place)
+	// One for every few letters.
+	router.POST("/geocode/suggest", middleware.RateLimit(90, 60), g.Suggest)
 
 	api := router.Group("/api", middleware.Auth(cfg.JWTSecret))
 	api.GET("/orders", h.List)

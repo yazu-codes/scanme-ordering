@@ -21,8 +21,10 @@ It has its own database and never reads the other services' tables.
 |---|---|---|
 | `POST /orders` | anybody | Place an order |
 | `GET /orders/:public_id` | anybody with the id | Status, owner's note, dishes and `tracking_url`, without the guest's details |
-| `POST /geocode/reverse` | anybody | `{"lat", "lng"}` to `{"place": {"address", "lat", "lng"}}`, or `null` |
+| `GET /geocode/config` | anybody | Which map the page shows: `{"map": "osm"}`, or `google` with its browser key |
+| `POST /geocode/reverse` | anybody | `{"lat", "lng"}` to `{"place": {"address", "lat", "lng", "precision"}}`, or `null`. `precision` is `building`, `street` or `area` |
 | `POST /geocode/search` | anybody | `{"query"}`, optionally with `lat` and `lng` to look nearby first, to `{"places": [...]}` |
+| `POST /geocode/suggest`, `/geocode/place` | anybody | Google only: `{"query", "session"}` to `{"suggestions": [{"id", "address"}]}`, and `{"id", "session"}` to a place |
 | `GET /api/orders?menu_id=&status=&before_id=&limit=` | owner, admin | Orders, newest first, and how many are pending. `status` can be a list: `confirmed,preparing` |
 | `POST /api/orders/:id/confirm` | owner, admin | Optional `{"note": "20 minutes"}`, shown to the guest |
 | `POST /api/orders/:id/reject` | owner, admin | Same |
@@ -77,10 +79,32 @@ The codes a guest can run into are `invalid`, `menu_not_found`,
 - The fee of a month is the place's revenue in that month times its rate in that
   month. A rate starts at the beginning of a month, this one or a later one, so
   months that are over never change. Nothing is charged automatically.
-- Address lookups are cached and sent to Nominatim at most once a second, as its
-  usage policy asks. They are not needed to order.
+- Address lookups are cached and sent to Nominatim at most once a second, and
+  never while somebody is typing, as its
+  [usage policy](https://operations.osmfoundation.org/policies/nominatim/) asks.
+  They are not needed to order.
+- Requests to look something up say which `map` the page shows, because Google's
+  addresses may only be used next to Google's map.
 - Owners' access comes from their token, so somebody newly linked to a menu has
   to log in again.
+
+## Google Maps
+
+Without keys everything runs on OpenStreetMap, which is free but doesn't know
+every street number. To switch to Google:
+
+1. In a Google Cloud project with billing, enable *Maps JavaScript API*, *Places
+   API (New)* and *Geocoding API*.
+2. Create a key for the server and restrict it to the Places and Geocoding APIs.
+   Create another one for the browser, restricted to the Maps JavaScript API and
+   to the site's address (`https://tapmy.menu/*`). Everybody can see that one.
+3. Set daily quotas for each API in the console. They are what protects the
+   card if somebody abuses the site.
+4. Put both keys in `geocoding` (`google_server_key`, `google_browser_key`) and
+   restart the service. Take them out to go back.
+
+If Google's map can't load on a guest's phone, the page falls back to
+OpenStreetMap by itself.
 
 ## Running
 

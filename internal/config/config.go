@@ -32,7 +32,14 @@ type Geocoding struct {
 	URL       string // empty switches address lookups off
 	UserAgent string
 	Language  string
+	Country   string // searches stay inside it, like "bg"; empty is everywhere
+
+	// Google Maps, instead of OpenStreetMap, once both are set.
+	GoogleServerKey  string // for lookups, secret
+	GoogleBrowserKey string // for the map on the page, public but tied to the site
 }
+
+func (g Geocoding) Google() bool { return g.GoogleServerKey != "" && g.GoogleBrowserKey != "" }
 
 // Load reads the config from CONFIG_YAML_ORDERING, or from ./config.yaml when
 // that is not set.
@@ -51,6 +58,7 @@ func Load() (*Config, error) {
 	v.SetDefault("geocoding.url", "https://nominatim.openstreetmap.org")
 	v.SetDefault("geocoding.user_agent", "TapMyMenu-ordering/1.0 (+https://tapmy.menu)")
 	v.SetDefault("geocoding.language", "bg")
+	v.SetDefault("geocoding.country", "bg")
 
 	if yaml := os.Getenv(EnvVar); yaml != "" {
 		if err := v.ReadConfig(strings.NewReader(yaml)); err != nil {
@@ -76,6 +84,10 @@ func Load() (*Config, error) {
 			URL:       v.GetString("geocoding.url"),
 			UserAgent: v.GetString("geocoding.user_agent"),
 			Language:  v.GetString("geocoding.language"),
+			Country:   v.GetString("geocoding.country"),
+
+			GoogleServerKey:  strings.TrimSpace(v.GetString("geocoding.google_server_key")),
+			GoogleBrowserKey: strings.TrimSpace(v.GetString("geocoding.google_browser_key")),
 		},
 		DSN: fmt.Sprintf(
 			"host=%s user=%s password=%s dbname=%s port=%d sslmode=%s TimeZone=%s",
