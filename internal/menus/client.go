@@ -20,7 +20,8 @@ type Menu struct {
 	ID         int64
 	Name       string
 	OrderTypes []string
-	Items      map[int64]Item // enabled items only
+	OrderHours map[string]Hours // by order type
+	Items      map[int64]Item   // enabled items only
 }
 
 type Item struct {
@@ -54,8 +55,9 @@ func (c *Client) Get(ctx context.Context, urlName string) (*Menu, error) {
 
 	var body struct {
 		Menu *struct {
-			ID         int64    `json:"id"`
-			OrderTypes []string `json:"order_types"`
+			ID         int64            `json:"id"`
+			OrderTypes []string         `json:"order_types"`
+			OrderHours map[string]Hours `json:"order_hours"`
 			Owner      struct {
 				Name string `json:"menu_owner_name"`
 			} `json:"menu_owner"`
@@ -81,6 +83,7 @@ func (c *Client) Get(ctx context.Context, urlName string) (*Menu, error) {
 		ID:         body.Menu.ID,
 		Name:       body.Menu.Owner.Name,
 		OrderTypes: body.Menu.OrderTypes,
+		OrderHours: body.Menu.OrderHours,
 		Items:      make(map[int64]Item, len(body.Menu.Items)),
 	}
 	for _, it := range body.Menu.Items {

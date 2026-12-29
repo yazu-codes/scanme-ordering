@@ -42,6 +42,7 @@ type OrderService struct {
 	Menus    *menus.Client
 	Currency string
 	Location *time.Location
+	Now      func() time.Time // the clock for ordering hours; nil is the real one
 }
 
 // Place creates an order. created is false when this request was already
@@ -79,6 +80,10 @@ func (s *OrderService) Place(ctx context.Context, req dto.CreateOrderRequest) (o
 		}
 	}
 
+	if err := s.checkHours(menu.OrderHours[string(req.Type)]); err != nil {
+		return nil, false, err
+	}
+
 	items, total, err := price(menu, req.Items)
 	if err != nil {
 		return nil, false, err
@@ -112,6 +117,28 @@ func (s *OrderService) Place(ctx context.Context, req dto.CreateOrderRequest) (o
 		Currency:        s.Currency,
 	}
 	return s.Orders.Create(ctx, order)
+}
+
+// checkHours refuses orders outside the place's hours. The menu page hides
+// ordering then, but only this counts: a page can be old or a clock wrong.
+func (s *OrderService) checkHours(hours menus.Hours) error {
+	now := time.Now
+	if s.Now != nil {
+		now = s.Now
+	}
+	at := now().In(s.Location)
+	if hours.OpenAt(at) {
+		return nil
+	}
+	details := map[string]any{}
+	if next, ok := hours.NextOpening(at); ok {
+		details["opens_at"] = next.Format(time.RFC3339)
+	}
+	return &Error{
+		Status: http.StatusConflict, Code: "ordering_closed",
+		Message: "this place doesn't take this kind of order at this time",
+		Details: details,
+	}
 }
 
 // price looks every item up on the menu. The browser's prices are never used.

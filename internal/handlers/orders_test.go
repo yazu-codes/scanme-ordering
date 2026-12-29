@@ -55,6 +55,7 @@ func newAPI(t *testing.T) *api {
 	a.menu = map[string]any{
 		"id":          a.menuID,
 		"order_types": []string{"table", "delivery"},
+		"order_hours": M{"table": always(), "delivery": always()},
 		"menu_owner":  map[string]any{"menu_owner_name": "Babuch"},
 		"menu_items": []map[string]any{
 			{"id": 1, "name": "Супа", "price": 4.35, "enabled": true},
@@ -132,6 +133,15 @@ func (a *api) stranger() string { return sign(a.t, secret, "user", "3", time.Now
 func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
 
 type M = map[string]any
+
+// always are ordering hours that never close.
+func always() M {
+	week := M{}
+	for _, day := range []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"} {
+		week[day] = []M{{"open": "00:00", "close": "00:00"}}
+	}
+	return week
+}
 
 func tableOrder() M {
 	return M{
@@ -565,4 +575,54 @@ func TestRateLimitPerGuest(t *testing.T) {
 	if got[0] != 201 || got[1] != 201 || got[2] != 429 || got[3] != 201 {
 		t.Fatalf("got %v", got)
 	}
+}
+
+func TestOrderingHours(t *testing.T) {
+	a := newAPI(t)
+	// Tables on Monday evening, deliveries all the time.
+	a.menu["order_hours"] = M{"table": M{"mon": []M{{"open": "18:00", "close": "22:00"}}}, "delivery": always()}
+	at := func(utc string) {
+		now, err := time.Parse("2006-01-02 15:04:05", utc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.orders.Now = func() time.Time { return now }
+	}
+	opens := func(got M) any { d, _ := got["details"].(M); return d["opens_at"] }
+
+	// Monday 28 December: 22:00 in Sofia is 20:00 UTC.
+	at("2026-12-28 15:59:59")
+	if got := opens(a.want(409, "ordering_closed", "POST", "/orders", "", tableOrder())); got != "2026-12-28T18:00:00+02:00" {
+		t.Fatalf("opens_at: got %v", got)
+	}
+	at("2026-12-28 16:00:00")
+	a.want(201, "", "POST", "/orders", "", tableOrder())
+	at("2026-12-28 19:59:59")
+	last := tableOrder()
+	sent := a.want(201, "", "POST", "/orders", "", last)
+	at("2026-12-28 20:00:00")
+	if got := opens(a.want(409, "ordering_closed", "POST", "/orders", "", tableOrder())); got != "2027-01-04T18:00:00+02:00" {
+		t.Fatalf("opens_at: got %v", got)
+	}
+	// The answer to the last order got lost: asking again still finds it.
+	if again := a.want(200, "", "POST", "/orders", "", last); again["id"] != sent["id"] {
+		t.Fatalf("got another order: %v", again)
+	}
+
+	// Every type has its own hours.
+	delivery := tableOrder()
+	delivery["type"] = "delivery"
+	delivery["customer"] = M{"name": "Ivan", "phone": "+359888123456", "address": "Main 1"}
+	a.want(201, "", "POST", "/orders", "", delivery)
+
+	// Without hours there are no orders, also from a menu service without them.
+	delete(a.menu, "order_hours")
+	if got := opens(a.want(409, "ordering_closed", "POST", "/orders", "", tableOrder())); got != nil {
+		t.Fatalf("opens_at without hours: got %v", got)
+	}
+
+	// An owner can still answer after closing time.
+	list := a.want(200, "", "GET", "/api/orders?status=pending&limit=1", a.owner(), nil)
+	id := int64(list["orders"].([]any)[0].(M)["id"].(float64))
+	a.want(200, "", "POST", "/api/orders/"+itoa(id)+"/confirm", a.owner(), nil)
 }

@@ -8,7 +8,7 @@ There are no online payments: revenue is the value of confirmed orders.
 
 | Service | Used for |
 |---|---|
-| `scanme` | Dish names, prices and accepted order types, read over HTTP for every order |
+| `scanme` | Dish names, prices, accepted order types and ordering hours, read over HTTP for every order |
 | `scanme-auth` | Its tokens (same `jwt_secret`); `role` and `menus` decide who sees what |
 | `scanme-frontend` | Sends orders and shows their status |
 | `scanme-dashboard` | Lists and decides orders, shows revenue |
@@ -56,13 +56,16 @@ like a secret between them and the place.
 
 Errors look like `{"code": "price_changed", "error": "...", "details": {...}}`.
 The codes a guest can run into are `invalid`, `menu_not_found`,
-`order_type_unavailable`, `items_unavailable`, `price_changed`,
+`order_type_unavailable`, `ordering_closed`, `items_unavailable`, `price_changed`,
 `too_many_requests` and `menu_unavailable`.
 
 ## Rules
 
 - Prices always come from `scanme`. If the total isn't what the guest saw, the
   order is refused with `price_changed`.
+- Orders are only taken during the hours of their type, on the clock in
+  `orders.timezone`. Outside them, and for a type without hours, the answer is
+  `ordering_closed` with `details.opens_at` when there is a next opening.
 - Orders keep their own copy of names and prices. Amounts are in cents.
 - The same `request_id` never creates a second order.
 - `pending` becomes `confirmed` or `rejected`, once.
